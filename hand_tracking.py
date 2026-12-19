@@ -1,0 +1,120 @@
+import cv2
+import mediapipe as mp #abbreviation
+import time
+import webcam
+from contextlib import closing
+import racket
+
+options = mp.tasks.vision.HandLandmarkerOptions(
+    base_options=mp.tasks.BaseOptions(
+        model_asset_path="models/hand_landmarker.task" #location of pretrained machine learning model
+    ),
+    running_mode=mp.tasks.vision.RunningMode.VIDEO, #tells mediapipe how images will be supplied (image, video, or live_stream)
+    num_hands=1
+)
+
+HAND_CONNECTIONS = ( #All caps because its a constant, not a variable. This is a tuple of tuples that defines the connections between the landmarks of the hand. 
+    # Palm
+    (0, 1), (0, 5), (0, 17), (5, 9), (9, 13), (13, 17),
+    # Thumb
+    (1, 2), (2, 3), (3, 4),
+    # Index
+    (5, 6), (6, 7), (7, 8),
+    # Middle
+    (9, 10), (10, 11), (11, 12),
+    # Ring
+    (13, 14), (14, 15), (15, 16),
+    # Pinky
+    (17, 18), (18, 19), (19, 20),
+)
+
+
+def draw_hand_skeleton(frame, hand_landmarks):
+    h, w = frame.shape[:2] #height and width of the mirrored frame
+    points = []
+
+    #1. Collect all 21 points
+    for landmark in hand_landmarks:
+        x = int(landmark.x * w) #convert normalized coordinates to pixel coordinates
+        y = int(landmark.y * h)
+        points.append((x, y)) #append the pixel coordinates to the points list
+
+    #2. Draw lines between the landmarks to visualize the hand skeleton
+    for start, end in HAND_CONNECTIONS: #draw lines between the landmarks to visualize the hand skeleton
+        cv2.line(frame, points[start], points[end], (255, 255, 255), 2)
+
+    #3. Draw circles at each landmark to visualize the hand landmarks
+    for point in points:
+        cv2.circle(frame, point, 8, (0, 255, 0), -1) #draw a green circle at each landmark
+
+
+def get_palm_center(hand_landmarks):
+    palm_indices = [0, 5, 9, 13, 17] #indices of the landmarks that make up the palm
+
+    x_coords = [hand_landmarks[i].x for i in palm_indices]
+    y_coords = [hand_landmarks[i].y for i in palm_indices]
+
+    average_x_coord = sum(x_coords) / len(x_coords) #Averaging out the x-coordinates of the five landmarks to approximate x at the center of the palm
+    average_y_coord = sum(y_coords) / len(y_coords) #Averaging out the y-coordinates of the five landmarks to approximate x at the center of the palm
+    return (average_x_coord, average_y_coord) #The centroid of points
+
+
+
+def main():
+
+    with mp.tasks.vision.HandLandmarker.create_from_options(options) as landmarker: #with is a context manager. When execution leaves the with block, the mediapipe detector is automatically closed.
+
+        with closing(webcam.get_frames()) as frames: #closing is a context manager that ensures that the generator is closed properly when done.
+
+            last_timestamp_ms = -1
+
+            for mirror in frames: #Frame Loop
+
+                canvas = racket.create_canvas()
+
+                #Converting colors of mirrored frame from BGR to RGB
+                rgb_frame = cv2.cvtColor(mirror, cv2.COLOR_BGR2RGB)
+
+                #Frames as mediapipe compatible images:
+                mp_image = mp.Image(
+                    image_format=mp.ImageFormat.SRGB,
+                    data=rgb_frame,
+                )
+
+                #Generating timestamps for each frame in milliseconds. This is important for mediapipe to interpret the frames correctly.
+                timestamp_ms = time.monotonic_ns() // 1_000_000 #provides mediapipe with increasing timestamps to interpret the frames
+                if timestamp_ms <= last_timestamp_ms:
+                    timestamp_ms = last_timestamp_ms + 1
+                last_timestamp_ms = timestamp_ms
+
+                #Result object contains several landmark detection properties documented in mecdiapipe hand landmarker guide
+                result = landmarker.detect_for_video(
+                    mp_image,
+                    timestamp_ms
+                )
+
+                #Draw Landmarks on the mirrored frame if any are detected. The landmarks are normalized coordinates, so they need to be converted to pixel coordinates before drawing.
+                if result.hand_landmarks:
+                    for hand_landmarks in result.hand_landmarks:
+                        draw_hand_skeleton(mirror, hand_landmarks)
+                        
+                        center_x, center_y = get_palm_center(hand_landmarks)
+                        h, w = mirror.shape[:2] #height and width of the mirrored frame
+
+                        x = int(center_x * w) #converting normalized/relative coordinates to pixel coordinates by multiplying them by the frame's x or y values
+                        y = int(center_y * h)
+
+                        cv2.circle(mirror, (x, y), 15, (0, 0, 255), -1) #draw a red circle at palm center
+                        racket.draw_racket(canvas, (center_x, center_y)) #The parameter palm_center in racket.py receives that tuple and is local to draw_racket()
+
+                #Showing the mirrored frame with landmarks drawn on it
+                cv2.imshow("Mirrored Webcam with Hand Landmarks", mirror)
+                #Showing the virtual racket
+                cv2.imshow("Virtual Racket", canvas)
+
+                #Checking keyboard input to see if 'q' is pressed to exit the loop and close the webcam feed.
+                if cv2.waitKey(1) & 0xFF == ord('q'):
+                    break
+
+if __name__ == "__main__":
+    main()
