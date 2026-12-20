@@ -17,8 +17,8 @@ def to_pixel_coordinates(canvas, position): #Helper Function to convert normaliz
 def draw_racket(canvas, palm_center): #Function expects two values, and the second (palm_center) is passed through the line in the hand_tracking doc's frame loop
     center_x, center_y = palm_center
 
-    racket_width = 50
-    racket_height = 80
+    racket_width = 100
+    racket_height = 120
 
     x, y = to_pixel_coordinates(canvas, palm_center) #Reusing the helper function to convert normalized coordinates to pixel coordinates for drawing the racket on the canvas.
 
@@ -27,6 +27,47 @@ def draw_racket(canvas, palm_center): #Function expects two values, and the seco
 
     cv2.rectangle(canvas, top_left, bottom_right, (0, 0, 255), -1)
 
+
+def draw_rotated_racket(canvas, palm_center, right, up):
+    x, y = to_pixel_coordinates(canvas, palm_center)
+
+    half_width = 50
+    half_height = 60
+
+#Calculating the four corners of the racket in 3D space based on the palm center, right vector, and up vector. The racket is represented as a rectangle centered at the palm center, with its orientation determined by the right and up vectors.
+    top_left = -half_width * right + half_height * up
+    top_right = half_width * right + half_height * up
+    bottom_left = -half_width * right - half_height * up
+    bottom_right = half_width * right - half_height * up
+
+
+#Projecting all four corners onto the canvas
+    top_left_pixel = (
+    int(x + top_left[0]),
+    int(y + top_left[1])
+    )
+    top_right_pixel = (
+    int(x + top_right[0]),
+    int(y + top_right[1])
+    )
+    bottom_left_pixel = (
+    int(x + bottom_left[0]),
+    int(y + bottom_left[1])
+    )
+    bottom_right_pixel = (
+    int(x + bottom_right[0]),
+    int(y + bottom_right[1])
+    )
+
+
+#Drawing the racket as a filled polygon on the canvas using the projected pixel coordinates of its corners.
+    points = np.array([
+        top_left_pixel,
+        top_right_pixel,
+        bottom_right_pixel,
+        bottom_left_pixel], dtype=np.int32) #instructs an array to store every element as a signed 32-bit integer
+
+    cv2.fillConvexPoly(canvas, points, (0,0,255))
 
 def draw_velocity(canvas, palm_center, velocity):
     center_x, center_y = palm_center
@@ -57,4 +98,27 @@ def draw_velocity(canvas, palm_center, velocity):
                 0.7, #Font scale multiplier, not the actual font size in pixels
                 (0, 255, 0),
                 2 #Thickness of the text in pixels
+                )
+
+def draw_normal(canvas, palm_center, normal):
+    x, y = to_pixel_coordinates(canvas, palm_center)
+    nx, ny, nz = normal
+
+    arrow_length = 100
+
+    #Calculate the projected arrow endpoint in pixel coordinates
+    x_end = int(x + nx * arrow_length)
+    y_end = int(y + ny * arrow_length)
+
+    #Draw the palm normal as a cyan arrow
+    cv2.arrowedLine(canvas, (x, y), (x_end, y_end), (255, 255, 0), 3)
+
+    #Display the three normal components
+    cv2.putText(canvas,
+                f"Normal: ({nx:.2f}, {ny:.2f}, {nz:.2f})",
+                (20, 60),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.7,
+                (255, 255, 0),
+                2
                 )

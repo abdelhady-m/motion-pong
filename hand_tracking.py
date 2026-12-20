@@ -4,7 +4,7 @@ import time
 import webcam
 from contextlib import closing
 import racket
-import math
+import numpy as np
 
 options = mp.tasks.vision.HandLandmarkerOptions(
     base_options=mp.tasks.BaseOptions(
@@ -91,6 +91,113 @@ def calculate_velocity(previous_center, current_center, delta_time):
 
 
 
+# def get_palm_normal(hand_world_landmarks):
+#     wrist = hand_world_landmarks[0]
+#     index_base = hand_world_landmarks[5]
+#     pinky_base = hand_world_landmarks[17]
+
+#     #Converting the world landmarks into NumPy vectors:
+#     wrist = np.array([wrist.x, wrist.y, wrist.z])
+#     index_base = np.array([index_base.x, index_base.y, index_base.z])
+#     pinky_base = np.array([pinky_base.x, pinky_base.y, pinky_base.z])
+
+#     vector_1 = index_base - wrist
+#     vector_2 = pinky_base - wrist
+
+#     #Calculating the cross product of vectors 1 and 2 to determine what direction the palm is facing:
+#     normal = np.cross(vector_1, vector_2)
+
+#     #Normalizing the resultant direction vector:
+#     magnitude = np.linalg.norm(normal)
+
+#     EPSILON = 1e-6
+
+#     if magnitude < EPSILON:
+#         return None
+    
+#     unit_normal = normal / magnitude
+#     return unit_normal
+
+
+def get_image_palm_normal(hand_landmarks, frame_shape):
+    h, w = frame_shape[:2]
+
+    points = []
+
+    for i in (0, 5, 17):
+        lm = hand_landmarks[i]
+
+        point = np.array([
+            lm.x * w,
+            lm.y * h,
+            lm.z * w
+        ])
+
+        points.append(point)
+
+    wrist, index_base, pinky_base = points
+
+    vector_1 = index_base - wrist
+    vector_2 = pinky_base - wrist
+
+    normal = np.cross(vector_1, vector_2)
+
+    magnitude = np.linalg.norm(normal)
+
+    if magnitude < 1e-6:
+        return None
+
+    return -normal / magnitude
+
+
+def smooth_normal(previous_normal, raw_normal, alpha=0.4):
+
+    if previous_normal is None:
+        return raw_normal
+
+    smoothed = alpha * raw_normal + (1 - alpha) * previous_normal
+
+    magnitude = np.linalg.norm(smoothed)
+
+    if magnitude < 1e-6:
+        return raw_normal
+
+    return smoothed / magnitude
+
+
+def get_palm_basis(hand_landmarks, frame_shape, normal):
+    h, w = frame_shape[:2]
+
+    wrist = hand_landmarks[0]
+    wrist = np.array([wrist.x * w, wrist.y * h, wrist.z * w])
+
+    knuckle_indices = (5, 9, 13, 17)
+
+    knuckles = np.array([
+        [hand_landmarks[i].x * w,
+        hand_landmarks[i].y * h,
+        hand_landmarks[i].z * w]
+        for i in knuckle_indices
+    ])
+
+    knuckle_center = np.mean(knuckles, axis=0)
+
+    raw_up = knuckle_center - wrist
+
+    # Remove the component along the normal
+    up = raw_up - np.dot(raw_up, normal) * normal
+
+    magnitude = np.linalg.norm(up)
+
+    if magnitude < 1e-6:
+        return None
+
+    up = up / magnitude
+    right = np.cross(up, normal)
+
+    return right, up
+
+
 def main():
 
     with mp.tasks.vision.HandLandmarker.create_from_options(options) as landmarker: #with is a context manager. When execution leaves the with block, the mediapipe detector is automatically closed.
@@ -101,6 +208,7 @@ def main():
 
             previous_center = None
             previous_time = None
+            previous_normal = None
 
             for mirror in frames: #Frame Loop
 
@@ -130,13 +238,25 @@ def main():
 
                 #Draw Landmarks on the mirrored frame if any are detected. The landmarks are normalized coordinates, so they need to be converted to pixel coordinates before drawing.
                 if result.hand_landmarks:
+                    #zip() pairs each detected hand's normalized landmarks with its corresponding world landmarks.
                     for hand_landmarks in result.hand_landmarks:
+
                         draw_hand_skeleton(mirror, hand_landmarks)
 
                         # current_center = get_palm_center(hand_landmarks)
                         # center_x, center_y = current_center
 
                         raw_center = get_palm_center(hand_landmarks)
+                        # raw_normal = get_palm_normal(world_landmarks)
+                        raw_normal = get_image_palm_normal(hand_landmarks, mirror.shape)
+
+
+                        if raw_normal is not None:
+                            normal = smooth_normal(previous_normal, raw_normal)
+                            previous_normal = normal
+                        else:
+                            normal = None
+                            previous_normal = None
 
                         if previous_center is None:
                             current_center = raw_center
@@ -151,7 +271,21 @@ def main():
                         y = int(center_y * h)
 
                         cv2.circle(mirror, (x, y), 15, (0, 0, 255), -1) #draw a red circle at palm center
-                        racket.draw_racket(canvas, current_center) #The parameter palm_center in racket.py receives that tuple and is local to draw_racket()
+                        # racket.draw_racket(canvas, current_center) #The parameter palm_center in racket.py receives that tuple and is local to draw_racket()
+
+                        if normal is not None:
+                            basis = get_palm_basis(hand_landmarks, mirror.shape, normal)
+
+                            if basis is not None:
+                                right, up = basis
+                                racket.draw_rotated_racket(canvas, current_center, right, up)
+                            else:
+                                racket.draw_racket(canvas, current_center)
+                        else:
+                            racket.draw_racket(canvas, current_center)
+
+                        if normal is not None:
+                            racket.draw_normal(canvas, current_center, normal)
 
                         #Calculating palm center
                         if previous_center is not None and previous_time is not None:
@@ -172,6 +306,7 @@ def main():
                 else:
                     previous_center = None
                     previous_time = None
+                    previous_normal = None
 
                 #Showing the mirrored frame with landmarks drawn on it
                 cv2.imshow("Mirrored Webcam with Hand Landmarks", mirror)
