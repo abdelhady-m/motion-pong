@@ -4,13 +4,16 @@ import time
 import webcam
 from contextlib import closing
 import racket
+import math
 
 options = mp.tasks.vision.HandLandmarkerOptions(
     base_options=mp.tasks.BaseOptions(
         model_asset_path="models/hand_landmarker.task" #location of pretrained machine learning model
     ),
     running_mode=mp.tasks.vision.RunningMode.VIDEO, #tells mediapipe how images will be supplied (image, video, or live_stream)
-    num_hands=1
+    num_hands=1,
+    min_hand_detection_confidence=0.75,
+    min_hand_presence_confidence=0.75
 )
 
 HAND_CONNECTIONS = ( #All caps because its a constant, not a variable. This is a tuple of tuples that defines the connections between the landmarks of the hand. 
@@ -59,6 +62,24 @@ def get_palm_center(hand_landmarks):
     return (average_x_coord, average_y_coord) #The centroid of points
 
 
+def calculate_velocity(previous_center, current_center, delta_time):
+
+    # previous_center = (previous_x, previous_y)
+    # current_center = (current_x, current_y)
+
+    previous_x, previous_y = previous_center
+    current_x, current_y = current_center
+
+    delta_x = current_x - previous_x
+    vx = delta_x/delta_time
+
+    delta_y = current_y - previous_y
+    vy = delta_y/delta_time
+
+    velocity = (vx, vy)
+    return velocity
+
+
 
 def main():
 
@@ -68,9 +89,13 @@ def main():
 
             last_timestamp_ms = -1
 
+            previous_center = None
+            previous_time = None
+
             for mirror in frames: #Frame Loop
 
                 canvas = racket.create_canvas()
+                current_time = time.monotonic()
 
                 #Converting colors of mirrored frame from BGR to RGB
                 rgb_frame = cv2.cvtColor(mirror, cv2.COLOR_BGR2RGB)
@@ -97,15 +122,37 @@ def main():
                 if result.hand_landmarks:
                     for hand_landmarks in result.hand_landmarks:
                         draw_hand_skeleton(mirror, hand_landmarks)
-                        
-                        center_x, center_y = get_palm_center(hand_landmarks)
+
+                        current_center = get_palm_center(hand_landmarks)
+                        center_x, center_y = current_center
+
                         h, w = mirror.shape[:2] #height and width of the mirrored frame
 
                         x = int(center_x * w) #converting normalized/relative coordinates to pixel coordinates by multiplying them by the frame's x or y values
                         y = int(center_y * h)
 
                         cv2.circle(mirror, (x, y), 15, (0, 0, 255), -1) #draw a red circle at palm center
-                        racket.draw_racket(canvas, (center_x, center_y)) #The parameter palm_center in racket.py receives that tuple and is local to draw_racket()
+                        racket.draw_racket(canvas, current_center) #The parameter palm_center in racket.py receives that tuple and is local to draw_racket()
+
+                        #Calculating palm center
+                        if previous_center is not None and previous_time is not None:
+                            delta_time = current_time - previous_time
+
+                            if delta_time > 0:
+                                velocity = calculate_velocity(
+                                    previous_center, current_center, delta_time
+                                )
+
+                                #Passing Velocity values to racket.py
+                                racket.draw_velocity(canvas, current_center, velocity)
+
+                                # print(f"vx: {vx:.2f}, vy: {vy:.2f}, speed: {speed:.2f}") #F-string displays velocity components and speed to two decimal places without changing their actual values.
+
+                        previous_center = current_center #Sets the previous positions as the new positions
+                        previous_time = current_time
+                else:
+                    previous_center = None
+                    previous_time = None
 
                 #Showing the mirrored frame with landmarks drawn on it
                 cv2.imshow("Mirrored Webcam with Hand Landmarks", mirror)
