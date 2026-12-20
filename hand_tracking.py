@@ -62,6 +62,16 @@ def get_palm_center(hand_landmarks):
     return (average_x_coord, average_y_coord) #The centroid of points
 
 
+def smooth_position(previous_center, raw_center, alpha=0.5):
+    previous_x, previous_y = previous_center
+    raw_x, raw_y = raw_center
+
+    smoothed_x = alpha * raw_x + (1 - alpha) * previous_x
+    smoothed_y = alpha * raw_y + (1 - alpha) * previous_y
+
+    return (smoothed_x, smoothed_y)
+
+
 def calculate_velocity(previous_center, current_center, delta_time):
 
     # previous_center = (previous_x, previous_y)
@@ -123,8 +133,17 @@ def main():
                     for hand_landmarks in result.hand_landmarks:
                         draw_hand_skeleton(mirror, hand_landmarks)
 
-                        current_center = get_palm_center(hand_landmarks)
-                        center_x, center_y = current_center
+                        # current_center = get_palm_center(hand_landmarks)
+                        # center_x, center_y = current_center
+
+                        raw_center = get_palm_center(hand_landmarks)
+
+                        if previous_center is None:
+                            current_center = raw_center
+                        else:
+                            current_center = smooth_position(previous_center, raw_center, alpha=0.5)
+
+                        (center_x, center_y) = current_center
 
                         h, w = mirror.shape[:2] #height and width of the mirrored frame
 
