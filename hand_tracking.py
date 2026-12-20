@@ -13,7 +13,7 @@ options = mp.tasks.vision.HandLandmarkerOptions(
     running_mode=mp.tasks.vision.RunningMode.VIDEO, #tells mediapipe how images will be supplied (image, video, or live_stream)
     num_hands=1,
     min_hand_detection_confidence=0.75,
-    min_hand_presence_confidence=0.75
+    min_tracking_confidence=0.3
 )
 
 HAND_CONNECTIONS = ( #All caps because its a constant, not a variable. This is a tuple of tuples that defines the connections between the landmarks of the hand. 
@@ -30,6 +30,9 @@ HAND_CONNECTIONS = ( #All caps because its a constant, not a variable. This is a
     # Pinky
     (17, 18), (18, 19), (19, 20),
 )
+
+TRACKING_GRACE_PERIOD = 0.1  #Seconds
+MAX_PREDICTION_TIME = 0.15 #s
 
 
 def draw_hand_skeleton(frame, hand_landmarks):
@@ -89,6 +92,16 @@ def calculate_velocity(previous_center, current_center, delta_time):
     velocity = (vx, vy)
     return velocity
 
+
+def predict_position(previous_center, previous_velocity, elapsed_time): #Prediction to keep racket moving when not detected
+    previous_x, previous_y = previous_center
+    vx, vy = previous_velocity
+
+    xf = previous_x + vx * elapsed_time
+    yf = previous_y + vy * elapsed_time
+
+    predicted_center = (xf, yf)
+    return predicted_center
 
 
 # def get_palm_normal(hand_world_landmarks):
@@ -209,11 +222,27 @@ def main():
             previous_center = None
             previous_time = None
             previous_normal = None
+            previous_basis = None #To hold last known pos
+            previous_velocity = None #For velocity prediction
+            fps = 0.0
+            frame_count = 0
+            fps_window_start = time.monotonic()
 
             for mirror in frames: #Frame Loop
 
                 canvas = racket.create_canvas()
                 current_time = time.monotonic()
+                
+                #measuring how many frames we've processed over an interval
+                frame_count += 1
+
+                elapsed_time = current_time - fps_window_start
+
+                if elapsed_time >= 0.5:
+                    fps = frame_count / elapsed_time
+
+                    frame_count = 0
+                    fps_window_start = current_time
 
                 #Converting colors of mirrored frame from BGR to RGB
                 rgb_frame = cv2.cvtColor(mirror, cv2.COLOR_BGR2RGB)
@@ -232,16 +261,29 @@ def main():
 
                 #Result object contains several landmark detection properties documented in mecdiapipe hand landmarker guide
                 result = landmarker.detect_for_video(
-                    mp_image,
-                    timestamp_ms
+                    image=mp_image,
+                    timestamp_ms=timestamp_ms
                 )
 
-                #Draw Landmarks on the mirrored frame if any are detected. The landmarks are normalized coordinates, so they need to be converted to pixel coordinates before drawing.
+                hand_detected = bool(result.hand_landmarks)
+
+
+                #Instantaneous FPS calculation (overwritten by avg fps over half sec intervals for smoothing)
+                # if previous_frame_time is None:
+                #     fps = 0.0
+                # else:
+                #     delta_frame_time = current_time - previous_frame_time
+                #     fps = 1.0/delta_frame_time if delta_frame_time > 0 else 0.
+                
+
+                #Hand Detection Condition: Draw Landmarks on the mirrored frame if any are detected. The landmarks are normalized coordinates, so they need to be converted to pixel coordinates before drawing.
                 if result.hand_landmarks:
                     #zip() pairs each detected hand's normalized landmarks with its corresponding world landmarks.
                     for hand_landmarks in result.hand_landmarks:
 
                         draw_hand_skeleton(mirror, hand_landmarks)
+
+                        basis = None
 
                         # current_center = get_palm_center(hand_landmarks)
                         # center_x, center_y = current_center
@@ -296,6 +338,8 @@ def main():
                                     previous_center, current_center, delta_time
                                 )
 
+                                previous_velocity = velocity
+
                                 #Passing Velocity values to racket.py
                                 racket.draw_velocity(canvas, current_center, velocity)
 
@@ -303,10 +347,38 @@ def main():
 
                         previous_center = current_center #Sets the previous positions as the new positions
                         previous_time = current_time
-                else:
-                    previous_center = None
-                    previous_time = None
-                    previous_normal = None
+                        previous_basis = basis
+
+                else: #If no hand detected
+
+                    if previous_center is not None and previous_time is not None:
+                        time_since_detection = current_time - previous_time
+
+                        if time_since_detection <= TRACKING_GRACE_PERIOD:
+
+                            prediction_time = min(time_since_detection, MAX_PREDICTION_TIME)
+
+                            if previous_velocity is not None:
+                                predicted_center = predict_position(previous_center, previous_velocity, prediction_time)
+                            else: predicted_center = previous_center
+
+                            if previous_basis is not None:
+                                right, up = previous_basis
+                                racket.draw_rotated_racket(canvas, predicted_center, right, up)
+                            else:
+                                racket.draw_racket(canvas, predicted_center)
+
+                            if previous_normal is not None:
+                                racket.draw_normal(canvas, predicted_center, previous_normal)
+                                    
+                        else:
+                            previous_center = None
+                            previous_time = None
+                            previous_normal = None
+                            previous_basis = None
+                            previous_velocity = None
+
+                racket.draw_tracking_info(canvas, fps, hand_detected)
 
                 #Showing the mirrored frame with landmarks drawn on it
                 cv2.imshow("Mirrored Webcam with Hand Landmarks", mirror)

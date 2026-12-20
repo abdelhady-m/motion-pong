@@ -92,7 +92,7 @@ def draw_velocity(canvas, palm_center, velocity):
 
     #Displaying speed as text (magnitude)
     cv2.putText(canvas,
-                f"Speed: {speed:.2f} px/s",
+                f"Speed: {speed:.1f} px/s",
                 (20, 30),
                 cv2.FONT_HERSHEY_SIMPLEX,
                 0.7, #Font scale multiplier, not the actual font size in pixels
@@ -115,10 +115,42 @@ def draw_normal(canvas, palm_center, normal):
 
     #Display the three normal components
     cv2.putText(canvas,
-                f"Normal: ({nx:.2f}, {ny:.2f}, {nz:.2f})",
+                f"Normal: ({nx:.1f}, {ny:.1f}, {nz:.1f})",
                 (20, 60),
                 cv2.FONT_HERSHEY_SIMPLEX,
                 0.7,
                 (255, 255, 0),
                 2
                 )
+
+
+def draw_tracking_info(canvas, fps, hand_detected):
+    #Display FPS on the canvas
+    cv2.putText(canvas,
+                f"FPS: {fps:.1f}",
+                (20, 90),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.7,
+                (255, 255, 255),
+                2
+                )
+
+    #Display hand detection status on the canvas
+    if hand_detected:
+        cv2.putText(canvas,
+                    f"Hand Detection Status: {hand_detected}",
+                    (20, 120),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.7,
+                    (0, 255, 0),
+                    2
+                    )
+    else:
+        cv2.putText(canvas,
+                    f"Hand Detection Status: {hand_detected}",
+                    (20, 120),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.7,
+                    (0, 0, 255), #OpenCV uses BGR not RGB by default.
+                    2
+                    )
