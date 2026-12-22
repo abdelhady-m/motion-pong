@@ -124,7 +124,7 @@ def draw_normal(canvas, palm_center, normal):
                 )
 
 
-def draw_tracking_info(canvas, fps, hand_detected):
+def draw_tracking_info(canvas, fps, tracking_state):
     #Display FPS on the canvas
     cv2.putText(canvas,
                 f"FPS: {fps:.1f}",
@@ -135,22 +135,20 @@ def draw_tracking_info(canvas, fps, hand_detected):
                 2
                 )
 
-    #Display hand detection status on the canvas
-    if hand_detected:
-        cv2.putText(canvas,
-                    f"Hand Detection Status: {hand_detected}",
-                    (20, 120),
-                    cv2.FONT_HERSHEY_SIMPLEX,
-                    0.7,
-                    (0, 255, 0),
-                    2
-                    )
-    else:
-        cv2.putText(canvas,
-                    f"Hand Detection Status: {hand_detected}",
-                    (20, 120),
-                    cv2.FONT_HERSHEY_SIMPLEX,
-                    0.7,
-                    (0, 0, 255), #OpenCV uses BGR not RGB by default.
-                    2
-                    )
+#Tracking states
+    colors = {
+        "TRACKED": (0, 255, 0),
+        "PREDICTED": (0, 255, 255),
+        "HELD": (0, 165, 255),
+        "LOST": (0, 0, 255)
+    }
+
+    cv2.putText(
+        canvas,
+        f"Tracking: {tracking_state}",
+        (20, 120),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.7,
+        colors[tracking_state],
+        2
+    )
