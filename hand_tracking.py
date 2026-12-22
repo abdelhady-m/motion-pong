@@ -5,6 +5,7 @@ import webcam
 from contextlib import closing
 import racket
 import numpy as np
+from tracking_data import TrackingFrame
 
 options = mp.tasks.vision.HandLandmarkerOptions(
     base_options=mp.tasks.BaseOptions(
@@ -242,6 +243,7 @@ def main():
 
             for mirror in frames: #Frame Loop
 
+                tracking = TrackingFrame()
                 canvas = racket.create_canvas()
                 current_time = time.monotonic()
                 tracking_state = "LOST"
@@ -337,21 +339,9 @@ def main():
                         y = int(center_y * h)
 
                         cv2.circle(mirror, (x, y), 15, (0, 0, 255), -1) #draw a red circle at palm center
-                        # racket.draw_racket(canvas, current_center) #The parameter palm_center in racket.py receives that tuple and is local to draw_racket()
 
                         if normal is not None:
                             basis = get_palm_basis(hand_landmarks, mirror.shape, normal)
-
-                            if basis is not None:
-                                right, up = basis
-                                racket.draw_rotated_racket(canvas, current_center, right, up)
-                            else:
-                                racket.draw_racket(canvas, current_center)
-                        else:
-                            racket.draw_racket(canvas, current_center)
-
-                        if normal is not None:
-                            racket.draw_normal(canvas, current_center, normal)
 
                         #Calculating palm center
                         if previous_center is not None and previous_time is not None:
@@ -364,7 +354,6 @@ def main():
 
                                 if is_velocity_valid(velocity, canvas.shape):
                                     previous_velocity = velocity
-                                    racket.draw_velocity(canvas, current_center, velocity)
                                 else:
                                     previous_velocity = None
 
@@ -373,6 +362,14 @@ def main():
                         previous_center = current_center #Sets the previous positions as the new positions
                         previous_time = current_time
                         previous_basis = basis
+
+                        tracking = TrackingFrame(
+                            state=tracking_state,
+                            position=current_center,
+                            velocity=previous_velocity,
+                            normal=normal,
+                            basis=basis
+                        )
 
                 else: #If no hand detected
 
@@ -395,15 +392,12 @@ def main():
                                 predicted_center = previous_center
                                 tracking_state = "HELD"
 
-
-                            if previous_basis is not None:
-                                right, up = previous_basis
-                                racket.draw_rotated_racket(canvas, predicted_center, right, up)
-                            else:
-                                racket.draw_racket(canvas, predicted_center)
-
-                            if previous_normal is not None:
-                                racket.draw_normal(canvas, predicted_center, previous_normal)
+                            tracking = TrackingFrame(
+                                state=tracking_state,
+                                position=predicted_center,
+                                normal=previous_normal,
+                                basis=previous_basis
+                            )
                                     
                         else:
                             previous_center = None
@@ -412,7 +406,7 @@ def main():
                             previous_basis = None
                             previous_velocity = None
 
-                racket.draw_tracking_info(canvas, fps, tracking_state)
+                racket.draw_tracking_frame(canvas, tracking, fps)
 
                 was_detected = hand_detected
 

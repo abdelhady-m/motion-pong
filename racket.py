@@ -152,3 +152,21 @@ def draw_tracking_info(canvas, fps, tracking_state):
         colors[tracking_state],
         2
     )
+
+def draw_tracking_frame(canvas, tracking, fps):
+
+    if tracking.position is not None:
+
+        if tracking.basis is not None:
+            right, up = tracking.basis
+            draw_rotated_racket(canvas, tracking.position, right, up)
+        else:
+            draw_racket(canvas, tracking.position)
+
+        if tracking.normal is not None:
+            draw_normal(canvas, tracking.position, tracking.normal)
+
+        if tracking.velocity is not None:
+            draw_velocity(canvas, tracking.position, tracking.velocity)
+
+    draw_tracking_info(canvas, fps, tracking.state)
