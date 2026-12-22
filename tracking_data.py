@@ -8,6 +8,8 @@ class TrackingFrame:
     velocity: tuple[float, float] | None = None
     normal: np.ndarray | None = None
     basis: tuple[np.ndarray, np.ndarray] | None = None
+    depth: float | None = None
+    depth_velocity: float | None = None
 
 #Unlike the tuples we've been passing around, this object gives each piece of information a descriptive name.
 
