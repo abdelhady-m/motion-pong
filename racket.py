@@ -2,6 +2,8 @@ import numpy as np
 import cv2
 import math
 
+DEPTH_SCALE_STRENGTH = 0.5
+
 def create_canvas():
     canvas = np.zeros((600, 800, 3), dtype=np.uint8) #creates an 800 × 600 image with three color channels, just like a webcam frame
     return canvas
@@ -14,10 +16,10 @@ def to_pixel_coordinates(canvas, position): #Helper Function to convert normaliz
         return int(x * w), int(y * h) 
 
 
-def draw_racket(canvas, palm_center): #Function expects two values, and the second (palm_center) is passed through the line in the hand_tracking doc's frame loop
-
-    racket_width = 100
-    racket_height = 120
+def draw_racket(canvas, palm_center, scale=1.0): #Function expects two values, and the second (palm_center) is passed through the line in the hand_tracking doc's frame loop
+    
+    racket_width = int(100 * scale) #cv2.rectangle needs integer values
+    racket_height = int(120 * scale)
 
     x, y = to_pixel_coordinates(canvas, palm_center) #Reusing the helper function to convert normalized coordinates to pixel coordinates for drawing the racket on the canvas.
 
@@ -27,11 +29,11 @@ def draw_racket(canvas, palm_center): #Function expects two values, and the seco
     cv2.rectangle(canvas, top_left, bottom_right, (0, 0, 255), -1)
 
 
-def draw_rotated_racket(canvas, palm_center, right, up):
+def draw_rotated_racket(canvas, palm_center, right, up, scale=1.0): #Function expects four values, and the second (palm_center) is passed through the line in the hand_tracking doc's frame loop
     x, y = to_pixel_coordinates(canvas, palm_center)
 
-    half_width = 50
-    half_height = 60
+    half_width = 50 * scale
+    half_height = 60 * scale
 
 #Calculating the four corners of the racket in 3D space based on the palm center, right vector, and up vector. The racket is represented as a rectangle centered at the palm center, with its orientation determined by the right and up vectors.
     top_left = -half_width * right + half_height * up
@@ -154,13 +156,22 @@ def draw_tracking_info(canvas, fps, tracking_state):
 
 def draw_tracking_frame(canvas, tracking, fps):
 
+    #Using relative scale for depth visualization. The scale factor is calculated based on the depth value. The scale is clamped between 0.5 and 2.0 to avoid extreme sizes.
+    scale = 1.0
+
+    if tracking.depth is not None:
+        scale = 1 / max(1 + tracking.depth, 0.01)
+        scale = 1 + (scale - 1) * DEPTH_SCALE_STRENGTH
+        scale = np.clip(scale, 0.5, 2.0)
+
+
     if tracking.position is not None:
 
         if tracking.basis is not None:
             right, up = tracking.basis
-            draw_rotated_racket(canvas, tracking.position, right, up)
+            draw_rotated_racket(canvas, tracking.position, right, up, scale)
         else:
-            draw_racket(canvas, tracking.position)
+            draw_racket(canvas, tracking.position, scale)
 
         if tracking.normal is not None:
             draw_normal(canvas, tracking.position, tracking.normal)

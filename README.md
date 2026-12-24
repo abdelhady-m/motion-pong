@@ -12,6 +12,7 @@ The project currently features a functional real-time hand-tracking engine that 
 - Approximate six-degrees-of-freedom (6DoF) motion tracking.
 - 3D racket orientation using vector cross products and orthonormal basis construction.
 - Relative depth estimation with user-specific calibration.
+- Dynamic adjustment of the virtual racket's apparent size based on smoothed, calibrated depth estimates.
 - Exponential smoothing for position, orientation, and depth.
 - Real-time velocity estimation and XY velocity outlier rejection.
 - Short-term motion prediction during tracking interruptions.
@@ -123,7 +124,7 @@ For depth calibration, hold your hand at a comfortable neutral distance for at l
 
 ## Current Limitations
 
-- Depth is estimated from apparent palm size rather than measured directly by a depth sensor.
+- Depth is estimated from apparent palm size rather than a depth sensor and may be affected by hand rotation due to foreshortening.
 - Hand orientation and lighting conditions can affect tracking accuracy.
 - The current prototype tracks one hand.
 - Game physics and multiplayer functionality are not yet implemented.
