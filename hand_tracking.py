@@ -38,6 +38,8 @@ MAX_PREDICTION_TIME = 0.15 #s
 
 MAX_SPEED = 6000.0 #Pixels per second
 
+HAND_LABEL_MISMATCH_THRESHOLD = 5 #Frames
+
 #Helper function to check speed against its maximum threshold. 
 def is_velocity_valid(velocity, canvas_shape):
     vx, vy = velocity
@@ -90,9 +92,6 @@ def smooth_position(previous_center, raw_center, alpha=0.5):
 
 def calculate_velocity(previous_center, current_center, delta_time):
 
-    # previous_center = (previous_x, previous_y)
-    # current_center = (current_x, current_y)
-
     previous_x, previous_y = previous_center
     current_x, current_y = current_center
 
@@ -117,35 +116,7 @@ def predict_position(previous_center, previous_velocity, elapsed_time): #Predict
     return predicted_center
 
 
-# def get_palm_normal(hand_world_landmarks):
-#     wrist = hand_world_landmarks[0]
-#     index_base = hand_world_landmarks[5]
-#     pinky_base = hand_world_landmarks[17]
-
-#     #Converting the world landmarks into NumPy vectors:
-#     wrist = np.array([wrist.x, wrist.y, wrist.z])
-#     index_base = np.array([index_base.x, index_base.y, index_base.z])
-#     pinky_base = np.array([pinky_base.x, pinky_base.y, pinky_base.z])
-
-#     vector_1 = index_base - wrist
-#     vector_2 = pinky_base - wrist
-
-#     #Calculating the cross product of vectors 1 and 2 to determine what direction the palm is facing:
-#     normal = np.cross(vector_1, vector_2)
-
-#     #Normalizing the resultant direction vector:
-#     magnitude = np.linalg.norm(normal)
-
-#     EPSILON = 1e-6
-
-#     if magnitude < EPSILON:
-#         return None
-    
-#     unit_normal = normal / magnitude
-#     return unit_normal
-
-
-def get_image_palm_normal(hand_landmarks, frame_shape):
+def get_image_palm_normal(hand_landmarks, frame_shape, hand_label):
     h, w = frame_shape[:2]
 
     points = []
@@ -173,6 +144,9 @@ def get_image_palm_normal(hand_landmarks, frame_shape):
     if magnitude < 1e-6:
         return None
 
+    if hand_label == "Left":
+        return normal / magnitude
+    
     return -normal / magnitude
 
 #Palm size for depth detection
@@ -181,25 +155,15 @@ def get_palm_size(hand_landmarks, frame_shape):
 
     pairs = [(0, 5), (0, 9), (0, 13), (0, 17), (5, 17)] #we'll use distance between these stable landmark pairs (in pixels) to determine how far hand is from screen
 
-    distances_2d = []
-    distances_3d = []
-
+    distances = []
     for start, end in pairs:
         a = hand_landmarks[start]
         b = hand_landmarks[end]
-
-        #Converting coordinate differences to a common scale
         dx = (b.x - a.x) * w
         dy = (b.y - a.y) * h
-        dz = (b.z - a.z) * w
+        distances.append(np.hypot(dx, dy))
 
-        distance_2d = np.linalg.norm([dx, dy])
-        distance_3d = np.linalg.norm([dx, dy, dz])
-
-        distances_2d.append(distance_2d)
-        distances_3d.append(distance_3d)
-
-    return np.mean(distances_2d), np.mean(distances_3d) #The 3D estimate incorporates MediaPipe's relative depth information using Z.
+    return np.mean(distances)
 
 
 def smooth_normal(previous_normal, raw_normal, alpha=0.4):
@@ -256,8 +220,7 @@ def estimate_depth(palm_size, reference_palm_size): #Depth Function
 
     return reference_palm_size / palm_size - 1 #Subtracting 1 makes the neutral position equal to zero.
 
-#Each player's neutral position will be different, so we'll implement size calibration:
-
+#Each player's neutral position will be different, so we'll implement size calibration
 
 
 def main():
@@ -274,6 +237,8 @@ def main():
             previous_basis = None #To hold last known pos
             previous_velocity = None #For velocity prediction
             was_detected = False
+            locked_hand_label = None
+            hand_label_mismatch_count = 0
             fps = 0.0
             frame_count = 0
             fps_window_start = time.monotonic()
@@ -292,6 +257,7 @@ def main():
                 tracking_state = "LOST"
                 current_depth = None
                 depth_velocity = None
+                palm_size = None
                 
                 #measuring how many frames we've processed over an interval
                 frame_count += 1
@@ -329,14 +295,7 @@ def main():
 
                 if not hand_detected:
                     palm_size_samples.clear()
-
-
-                #Instantaneous FPS calculation (overwritten by avg fps over half sec intervals for smoothing)
-                # if previous_frame_time is None:
-                #     fps = 0.0
-                # else:
-                #     delta_frame_time = current_time - previous_frame_time
-                #     fps = 1.0/delta_frame_time if delta_frame_time > 0 else 0.
+                    hand_label_mismatch_count = 0
                 
                 reacquired = hand_detected and not was_detected
 
@@ -351,29 +310,52 @@ def main():
 
                 #Hand Detection Condition: Draw Landmarks on the mirrored frame if any are detected. The landmarks are normalized coordinates, so they need to be converted to pixel coordinates before drawing.
                 if result.hand_landmarks:
-                    #zip() pairs each detected hand's normalized landmarks with its corresponding world landmarks.
-                    for hand_landmarks in result.hand_landmarks:
+                    for hand_landmarks, handedness in zip(
+                        result.hand_landmarks, result.handedness
+                    ):
+                        raw_hand_label = handedness[0].category_name
 
-                        if hand_detected:
-                            tracking_state = "TRACKED"
+                        #Correct handedness label for mirrored frame
+                        detected_hand_label = "Left" if raw_hand_label == "Right" else "Right"
+
+                        if locked_hand_label is None:
+                            locked_hand_label = detected_hand_label
+                            hand_label_mismatch_count = 0
+
+                        elif detected_hand_label != locked_hand_label:
+                            hand_label_mismatch_count += 1
+
+                            if hand_label_mismatch_count >= HAND_LABEL_MISMATCH_THRESHOLD:
+                                locked_hand_label = detected_hand_label
+                                hand_label_mismatch_count = 0
+
+                                # Reset motion history when switching hands
+                                previous_normal = None
+                                previous_basis = None
+                                previous_center = None
+                                previous_velocity = None
+                                previous_time = None
+                                previous_depth = None
+                                previous_depth_velocity = None
+                                palm_size_samples.clear()
+
+                        else:
+                            hand_label_mismatch_count = 0
+
+                        tracking_state = "TRACKED"
                         
                         draw_hand_skeleton(mirror, hand_landmarks)
 
                         basis = None
 
-                        # current_center = get_palm_center(hand_landmarks)
-                        # center_x, center_y = current_center
-
                         raw_center = get_palm_center(hand_landmarks)
 
-                        size_2d, size_3d = get_palm_size(
-                            hand_landmarks, mirror.shape
-                        )
+                        palm_size = get_palm_size(hand_landmarks, mirror.shape)
                         
-                        palm_size_samples.append(size_2d)
+                        palm_size_samples.append(palm_size)
 
                         if reference_palm_size is not None:
-                            raw_depth = estimate_depth(size_2d, reference_palm_size)
+                            raw_depth = estimate_depth(palm_size, reference_palm_size)
 
                             if raw_depth is not None:
 
@@ -388,7 +370,11 @@ def main():
                                     )
 
                             #Calculating depth velocity
-                            if previous_depth is not None and previous_time is not None:
+                            if (
+                                current_depth is not None
+                                and previous_depth is not None
+                                and previous_time is not None
+                            ):
                                 delta_time = current_time - previous_time
 
                                 if delta_time > 0:
@@ -397,18 +383,7 @@ def main():
                             previous_depth = current_depth
                             previous_depth_velocity = depth_velocity
 
-                        cv2.putText(
-                            canvas,
-                            f"Palm size: 2D={size_2d:.1f} | 3D={size_3d:.1f}",
-                            (380, 30),
-                            cv2.FONT_HERSHEY_SIMPLEX,
-                            0.7,
-                            (255, 255, 255),
-                            2
-                        )
-
-                        # raw_normal = get_palm_normal(world_landmarks)
-                        raw_normal = get_image_palm_normal(hand_landmarks, mirror.shape)
+                        raw_normal = get_image_palm_normal(hand_landmarks, mirror.shape, locked_hand_label)
 
 
                         if raw_normal is not None:
@@ -448,8 +423,6 @@ def main():
                                     previous_velocity = velocity
                                 else:
                                     previous_velocity = None
-
-                                # print(f"vx: {vx:.2f}, vy: {vy:.2f}, speed: {speed:.2f}") #F-string displays velocity components and speed to two decimal places without changing their actual values.
 
                         previous_center = current_center #Sets the previous positions as the new positions
                         previous_time = current_time
@@ -509,37 +482,14 @@ def main():
                             previous_velocity = None
                             previous_depth = None
                             previous_depth_velocity = None
+                            locked_hand_label = None
+                            hand_label_mismatch_count = 0
 
                 racket.draw_tracking_frame(canvas, tracking, fps)
 
-                if reference_palm_size is None:
-                    depth_text = "Hold hand steady and press C to calibrate"
-
-                elif tracking.depth is not None:
-                    depth_text = f"Depth: {tracking.depth:.3f}"
-                else:
-                    depth_text = "Depth: unavailable"
-
-                cv2.putText(
-                    canvas,
-                    depth_text,
-                    (380, 60),
-                    cv2.FONT_HERSHEY_SIMPLEX,
-                    0.7,
-                    (255, 255, 0),
-                    2
+                racket.draw_depth_info(
+                    canvas, tracking, reference_palm_size is not None, palm_size
                 )
-
-                if tracking.depth_velocity is not None and current_depth is not None:
-                    cv2.putText(
-                        canvas,
-                        f"Depth velocity: {tracking.depth_velocity:.3f}/s",
-                        (380, 90),
-                        cv2.FONT_HERSHEY_SIMPLEX,
-                        0.7,
-                        (255, 255, 0),
-                        2
-                    )
 
                 was_detected = hand_detected
 

@@ -11,5 +11,5 @@ class TrackingFrame:
     depth: float | None = None
     depth_velocity: float | None = None
 
-#Unlike the tuples we've been passing around, this object gives each piece of information a descriptive name.
+#each piece of information is given a descriptive name.
 

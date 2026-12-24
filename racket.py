@@ -15,7 +15,6 @@ def to_pixel_coordinates(canvas, position): #Helper Function to convert normaliz
 
 
 def draw_racket(canvas, palm_center): #Function expects two values, and the second (palm_center) is passed through the line in the hand_tracking doc's frame loop
-    center_x, center_y = palm_center
 
     racket_width = 100
     racket_height = 120
@@ -70,7 +69,7 @@ def draw_rotated_racket(canvas, palm_center, right, up):
     cv2.fillConvexPoly(canvas, points, (0,0,255))
 
 def draw_velocity(canvas, palm_center, velocity):
-    center_x, center_y = palm_center
+
     vx, vy = velocity
 
     h, w = canvas.shape[:2]
@@ -170,3 +169,46 @@ def draw_tracking_frame(canvas, tracking, fps):
             draw_velocity(canvas, tracking.position, tracking.velocity)
 
     draw_tracking_info(canvas, fps, tracking.state)
+
+
+def draw_depth_info(canvas, tracking, calibrated, palm_size):
+
+    if palm_size is not None:
+        cv2.putText(
+            canvas,
+            f"Palm size: {palm_size:.1f} px",
+            (380, 30),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.7,
+            (255, 255, 255),
+            2
+        )
+
+    if not calibrated:
+        depth_text = "Press C to calibrate depth"
+
+    elif tracking.depth is not None:
+        depth_text = f"Depth: {tracking.depth:.3f}"
+
+    else:
+        depth_text = "Depth: N/A"
+
+    cv2.putText(canvas,
+                depth_text,
+                (380, 60),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.7,
+                (255, 255, 0),
+                2
+                )
+
+    if tracking.depth_velocity is not None:
+        cv2.putText(
+            canvas,
+            f"Depth velocity: {tracking.depth_velocity:.3f}/s",
+            (380, 90),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.7,
+            (255, 255, 0),
+            2
+        )
