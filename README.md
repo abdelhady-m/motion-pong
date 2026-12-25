@@ -1,3 +1,4 @@
+
 # Motion Pong
 
 A computer vision-powered motion-controlled ping-pong game in development, designed to turn a standard webcam into a controller without requiring specialized hardware.
@@ -19,7 +20,7 @@ The project currently features a functional real-time hand-tracking engine that 
 - Automatic tracking recovery and state management.
 - Live diagnostic visualization of tracking performance and motion data.
 - Left- and right-handed motion control with automatic hand switching.
-- Consecutive-frame handedness validation to prevent classification errors from reversing racket orientation.
+- Consecutive-frame handedness validation to reduce orientation errors caused by temporary classification errors.
 
 ## Technical Architecture
 
@@ -43,13 +44,18 @@ OpenCV Visualization
 
 ```text
 motion-pong/
-├── models/
-│   └── hand_landmarker.task
-├── webcam.py
-├── hand_tracking.py
-├── tracking_data.py
-├── racket.py
-├── requirements.txt
+├── computer-vision/
+│   ├── models/
+│   │   └── hand_landmarker.task
+│   ├── webcam.py
+│   ├── hand_tracking.py
+│   ├── tracking_data.py
+│   ├── racket.py
+│   └── requirements.txt
+├── unity/
+│   ├── Assets/
+│   ├── Packages/
+│   └── ProjectSettings/
 ├── .gitignore
 └── README.md
 ```
@@ -60,6 +66,7 @@ motion-pong/
 | `hand_tracking.py` | Landmark processing, motion estimation, calibration and prediction |
 | `tracking_data.py` | Structured motion data representation |
 | `racket.py` | Racket rendering and diagnostic visualization |
+| `unity/` | Unity game project and future motion controller integration |
 
 ## Technologies
 
@@ -67,6 +74,8 @@ motion-pong/
 - OpenCV
 - MediaPipe
 - NumPy
+- Unity 6.6 (Universal Render Pipeline)
+- C# (Unity integration in development)
 - Git and GitHub
 
 ## Installation
@@ -77,6 +86,8 @@ Clone the repository:
 git clone https://github.com/abdelhady-m/motion-pong.git
 cd motion-pong
 ```
+
+### Computer Vision Setup
 
 Create a virtual environment:
 
@@ -96,19 +107,29 @@ Or on Windows:
 .venv\Scripts\Activate.ps1
 ```
 
-Install dependencies:
+Navigate to the computer vision directory and install dependencies:
 
 ```bash
+cd computer-vision
 pip install -r requirements.txt
 ```
 
-Download the MediaPipe Hand Landmarker model from the [official documentation](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker) if it is not already included, and place it at `models/hand_landmarker.task`.
+Download the MediaPipe Hand Landmarker model from the [official documentation](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker) if it is not already included, and place it at `computer-vision/models/hand_landmarker.task` relative to the repository root.
 
-Run the application:
+Run the application from the `computer-vision/` directory:
 
 ```bash
 python hand_tracking.py
 ```
+
+### Unity Setup
+
+1. Install Unity Hub.
+2. Install Unity Editor version 6.6 (6000.6.2f1).
+3. Add the repository's `unity/` directory as an existing project in Unity Hub.
+4. Open the project and allow Unity to import its assets and dependencies.
+
+Unity integration is currently in development. The computer vision prototype can be run independently of Unity.
 
 ## Controls
 
@@ -126,10 +147,13 @@ For depth calibration, hold your hand at a comfortable neutral distance for at l
 
 - Depth is estimated from apparent palm size rather than a depth sensor and may be affected by hand rotation due to foreshortening.
 - Hand orientation and lighting conditions can affect tracking accuracy.
-- The current prototype tracks one hand.
+- The current prototype tracks one hand at a time.
+- Python-to-Unity communication is not yet implemented.
 - Game physics and multiplayer functionality are not yet implemented.
 
 ## Development Roadmap
+
+### Phase 1 — Computer Vision
 
 - [x] Webcam acquisition and hand landmark detection
 - [x] Position and velocity estimation
@@ -137,10 +161,29 @@ For depth calibration, hold your hand at a comfortable neutral distance for at l
 - [x] Tracking-loss recovery and motion prediction
 - [x] Calibrated relative depth estimation
 - [x] Structured motion tracking pipeline
+- [x] Handedness stabilization and automatic hand switching
+- [x] Depth-based perspective visualization
+
+### Phase 2 — Unity Integration
+
+- [x] Unity project setup and repository integration
+- [ ] Tracking data serialization
 - [ ] Python-to-Unity communication
-- [ ] 3D racket control in Unity
-- [ ] Ping-pong physics and gameplay
-- [ ] Online multiplayer and room-based matchmaking
+- [ ] 3D racket translation and rotation in Unity
+- [ ] Configurable playing area and motion sensitivity
+- [ ] Integration and stability testing
+
+### Phase 3 — Gameplay
+
+- [ ] Ping-pong physics and collision handling
+- [ ] Game mechanics and scoring
+- [ ] User interface and game environment
+
+### Phase 4 — Multiplayer
+
+- [ ] Online multiplayer
+- [ ] Room-based matchmaking
+- [ ] Multiplayer synchronization and latency handling
 
 ## Author
 
