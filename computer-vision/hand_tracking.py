@@ -7,10 +7,14 @@ import racket
 import numpy as np
 from tracking_data import TrackingFrame
 from collections import deque
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent
+MODEL_PATH = BASE_DIR / "models" / "hand_landmarker.task"
 
 options = mp.tasks.vision.HandLandmarkerOptions(
     base_options=mp.tasks.BaseOptions(
-        model_asset_path="models/hand_landmarker.task" #location of pretrained machine learning model
+        model_asset_path=str(MODEL_PATH) #location of pretrained machine learning model
     ),
     running_mode=mp.tasks.vision.RunningMode.VIDEO, #tells mediapipe how images will be supplied (image, video, or live_stream)
     num_hands=1,
