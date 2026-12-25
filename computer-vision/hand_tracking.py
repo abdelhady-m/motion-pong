@@ -8,6 +8,7 @@ import numpy as np
 from tracking_data import TrackingFrame
 from collections import deque
 from pathlib import Path
+from udp_sender import UDPSender
 
 BASE_DIR = Path(__file__).resolve().parent
 MODEL_PATH = BASE_DIR / "models" / "hand_landmarker.task"
@@ -229,9 +230,14 @@ def estimate_depth(palm_size, reference_palm_size): #Depth Function
 
 def main():
 
-    with mp.tasks.vision.HandLandmarker.create_from_options(options) as landmarker: #with is a context manager. When execution leaves the with block, the mediapipe detector is automatically closed.
+    with (
+        mp.tasks.vision.HandLandmarker.create_from_options(options) as landmarker,
+        closing(webcam.get_frames()) as frames,
+        closing(UDPSender()) as sender
+    ):
 
-        with closing(webcam.get_frames()) as frames: #closing is a context manager that ensures that the generator is closed properly when done.
+#with is a context manager. When execution leaves the with block, the mediapipe detector is automatically closed.
+#closing is a context manager that ensures that the generator is closed properly when done.
 
             last_timestamp_ms = -1
 
@@ -489,6 +495,9 @@ def main():
                             locked_hand_label = None
                             hand_label_mismatch_count = 0
 
+
+                sender.send(tracking) #Sending tracking data to Unity via UDP
+                
                 racket.draw_tracking_frame(canvas, tracking, fps)
 
                 racket.draw_depth_info(
