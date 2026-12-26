@@ -170,6 +170,25 @@ def get_palm_size(hand_landmarks, frame_shape):
 
     return np.mean(distances)
 
+def get_palm_dimensions(hand_landmarks, frame_shape):
+    h, w = frame_shape[:2]
+
+    wrist = np.array([
+        hand_landmarks[0].x * w,
+        hand_landmarks[0].y * h
+    ])
+
+    knuckles = np.array([
+        [hand_landmarks[i].x * w, hand_landmarks[i].y * h]
+        for i in (5, 9, 13, 17)
+    ])
+
+    knuckle_center = np.mean(knuckles, axis=0)
+
+    palm_height = np.linalg.norm(knuckle_center - wrist)
+    palm_width = np.linalg.norm(knuckles[0] - knuckles[-1])
+
+    return palm_width, palm_height
 
 def smooth_normal(previous_normal, raw_normal, alpha=0.4):
 
@@ -218,6 +237,21 @@ def get_palm_basis(hand_landmarks, frame_shape, normal):
 
     return right, up
 
+#Helper function to calculate weighted average of palm length and width depending on current hand position. The more reliable measurement at a given position is prioritized in the weighting.
+def get_dimension_weights(basis, exponent=2):
+    right, up = basis
+
+    width_weight = (1 - right[2] ** 2) ** exponent
+    height_weight = (1 - up[2] ** 2) ** exponent
+    #Squaring the reliability score penalizes unreliable dimensions more aggressively while preserving equal weighting when both dimensions are equally reliable.
+
+    total_weight = width_weight + height_weight
+
+    return (
+        width_weight / total_weight,
+        height_weight / total_weight
+    )
+
 
 def estimate_depth(palm_size, reference_palm_size): #Depth Function
     if palm_size <= 0:
@@ -226,6 +260,27 @@ def estimate_depth(palm_size, reference_palm_size): #Depth Function
     return reference_palm_size / palm_size - 1 #Subtracting 1 makes the neutral position equal to zero.
 
 #Each player's neutral position will be different, so we'll implement size calibration
+
+#Weighted depth
+def estimate_weighted_depth(
+    palm_width,
+    palm_height,
+    reference_width,
+    reference_height,
+    basis
+):
+    width_depth = estimate_depth(palm_width, reference_width)
+    height_depth = estimate_depth(palm_height, reference_height)
+
+    if width_depth is None or height_depth is None:
+        return None
+
+    width_weight, height_weight = get_dimension_weights(basis)
+
+    return (
+        width_depth * width_weight
+        + height_depth * height_weight
+    )
 
 
 def main():
@@ -252,10 +307,14 @@ def main():
             fps = 0.0
             frame_count = 0
             fps_window_start = time.monotonic()
+            
+            reference_palm_width = None
+            reference_palm_height = None
 
-            reference_palm_size = None
-            palm_size_samples = deque(maxlen=15)
-#Deque establishes a stable baseline over the last 15 frames for palm size calibration. As you append each new frame's palm measurement, the oldest measurement drops off automatically.
+            palm_width_samples = deque(maxlen=15)
+            palm_height_samples = deque(maxlen=15)
+            #Deque establishes a stable baseline over the last 15 frames for palm size calibration. As you append each new frame's measurement, the oldest measurement drops off automatically.
+            
             previous_depth = None
             previous_depth_velocity = None
 
@@ -304,7 +363,8 @@ def main():
                 hand_detected = bool(result.hand_landmarks)
 
                 if not hand_detected:
-                    palm_size_samples.clear()
+                    palm_width_samples.clear()
+                    palm_height_samples.clear()
                     hand_label_mismatch_count = 0
                 
                 reacquired = hand_detected and not was_detected
@@ -347,7 +407,8 @@ def main():
                                 previous_time = None
                                 previous_depth = None
                                 previous_depth_velocity = None
-                                palm_size_samples.clear()
+                                palm_width_samples.clear()
+                                palm_height_samples.clear()
 
                         else:
                             hand_label_mismatch_count = 0
@@ -357,41 +418,18 @@ def main():
                         draw_hand_skeleton(mirror, hand_landmarks)
 
                         basis = None
+                        raw_basis = None
 
                         raw_center = get_palm_center(hand_landmarks)
 
                         palm_size = get_palm_size(hand_landmarks, mirror.shape)
+
+                        palm_width, palm_height = get_palm_dimensions(
+                            hand_landmarks, mirror.shape
+                        )
                         
-                        palm_size_samples.append(palm_size)
-
-                        if reference_palm_size is not None:
-                            raw_depth = estimate_depth(palm_size, reference_palm_size)
-
-                            if raw_depth is not None:
-
-                                #Smooth depth
-                                if previous_depth is None:
-                                    current_depth = raw_depth
-                                else:
-                                    alpha = 0.4
-                                    current_depth = (
-                                        alpha * raw_depth
-                                        + (1 - alpha) * previous_depth
-                                    )
-
-                            #Calculating depth velocity
-                            if (
-                                current_depth is not None
-                                and previous_depth is not None
-                                and previous_time is not None
-                            ):
-                                delta_time = current_time - previous_time
-
-                                if delta_time > 0:
-                                    depth_velocity = (current_depth - previous_depth) / delta_time          
-                                
-                            previous_depth = current_depth
-                            previous_depth_velocity = depth_velocity
+                        palm_width_samples.append(palm_width)
+                        palm_height_samples.append(palm_height)
 
                         raw_normal = get_image_palm_normal(hand_landmarks, mirror.shape, locked_hand_label)
 
@@ -419,6 +457,52 @@ def main():
 
                         if normal is not None:
                             basis = get_palm_basis(hand_landmarks, mirror.shape, normal)
+
+                        if raw_normal is not None:
+                            raw_basis = get_palm_basis(
+                                hand_landmarks, mirror.shape, raw_normal
+                            )
+
+                        if (
+                            reference_palm_width is not None
+                            and reference_palm_height is not None
+                            and raw_basis is not None
+                        ):
+                            raw_depth = estimate_weighted_depth(
+                                palm_width,
+                                palm_height,
+                                reference_palm_width,
+                                reference_palm_height,
+                                raw_basis
+                            )
+
+                            if raw_depth is not None:
+
+                                # Smooth depth
+                                if previous_depth is None:
+                                    current_depth = raw_depth
+                                else:
+                                    alpha = 0.4
+                                    current_depth = (
+                                        alpha * raw_depth
+                                        + (1 - alpha) * previous_depth
+                                    )
+
+                                # Calculate depth velocity
+                                if (
+                                    previous_depth is not None
+                                    and previous_time is not None
+                                ):
+                                    delta_time = current_time - previous_time
+
+                                    if delta_time > 0:
+                                        depth_velocity = (
+                                            current_depth - previous_depth
+                                        ) / delta_time
+
+                                previous_depth = current_depth
+                                previous_depth_velocity = depth_velocity
+
 
                         #Calculating palm center
                         if previous_center is not None and previous_time is not None:
@@ -501,7 +585,11 @@ def main():
                 racket.draw_tracking_frame(canvas, tracking, fps)
 
                 racket.draw_depth_info(
-                    canvas, tracking, reference_palm_size is not None, palm_size
+                    canvas,
+                    tracking,
+                    reference_palm_width is not None
+                    and reference_palm_height is not None,
+                    palm_size
                 )
 
                 was_detected = hand_detected
@@ -515,9 +603,15 @@ def main():
 
                 key = cv2.waitKey(1) & 0xFF
 
-                if key == ord('c'): #hold hand at a comfortable neutral distance, keep it steady half a second, press C to calibrate
-                    if hand_detected and len(palm_size_samples) == 15:
-                        reference_palm_size = np.median(palm_size_samples) #Calculating a reference palm size (baseline for depth detection)
+                if key == ord('c'): #hold hand at a comfortable neutral distance with your palm facing the camera directly, keep it steady half a second, press C to calibrate
+                    if (
+                        hand_detected
+                        and len(palm_width_samples) == 15
+                        and len(palm_height_samples) == 15
+                    ):
+                        reference_palm_width = np.median(palm_width_samples)
+                        reference_palm_height = np.median(palm_height_samples)
+
                         previous_depth = None
                         previous_depth_velocity = None
 
