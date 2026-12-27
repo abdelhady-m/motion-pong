@@ -13,9 +13,11 @@ public class RacketController : MonoBehaviour
     [SerializeField] private float minDepth = -2f;
     [SerializeField] private float maxDepth = 3f;
 
+    [SerializeField] private Vector3 movementOrigin = Vector3.zero;
+
     private void Update()
     {
-        if (receiver == null)
+        if (receiver == null || !receiver.IsReceivingData)
         {
             return;
         }
@@ -28,10 +30,13 @@ public class RacketController : MonoBehaviour
             return;
         }
 
-        float x = (frame.position[0] - 0.5f) * movementWidth;
-        float y = (0.5f - frame.position[1]) * movementHeight;
+        float normalizedX = Mathf.Clamp01(frame.position[0]); //clamp restricts a floating point value to the range 0-1.
+        float normalizedY = Mathf.Clamp01(frame.position[1]);
 
-        float z = transform.position.z;
+        float x = (normalizedX - 0.5f) * movementWidth;
+        float y = (0.5f - normalizedY) * movementHeight;
+
+        float z = transform.position.z - movementOrigin.z;
 
         if (frame.has_depth)
         {
@@ -42,15 +47,20 @@ public class RacketController : MonoBehaviour
             );
         }
 
-        transform.position = new Vector3(x, y, z); //Setting transform.position directly changes the GameObject's world position. Because the face and handle are children of Racket, both automatically follow.
+        transform.position = movementOrigin + new Vector3(x, y, z); //Setting transform.position directly changes the GameObject's world position. Because the face and handle are children of Racket, both automatically follow.
 
         if (frame.has_normal && frame.has_basis) //If the frame has a normal and basis:
     {
         Vector3 forward = ConvertDirection(frame.normal); //Set the calculated normal vector as the "forward" vector
         Vector3 up = ConvertDirection(frame.up); // Set the vector going up from pivot as "up" vector
 
-        transform.rotation = Quaternion.LookRotation(forward, up);
         //Quarternion rotation uses two vectors and Unity constructs the remaining axis accordingly. This is why we dont use frame.right.
+        if (forward.sqrMagnitude > 0.000001f &&
+            up.sqrMagnitude > 0.000001f &&
+            Vector3.Cross(forward, up).sqrMagnitude > 0.000001f)
+        {
+            transform.rotation = Quaternion.LookRotation(forward, up);
+        }
     }
    
     }

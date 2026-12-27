@@ -574,6 +574,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::UDPReceiver
   port: 5005
+  connectionTimeout: 0.5
 --- !u!4 &1205447189
 Transform:
   m_ObjectHideFlags: 0
@@ -641,6 +642,7 @@ MonoBehaviour:
   depthScale: 4
   minDepth: -2
   maxDepth: 3
+  movementOrigin: {x: 0, y: 0, z: 0}
 --- !u!1 &2030534132
 GameObject:
   m_ObjectHideFlags: 0

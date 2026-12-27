@@ -9,18 +9,28 @@ The project currently features a functional real-time hand-tracking engine that 
 
 ## Features
 
-- Real-time tracking of 21 hand landmarks using MediaPipe.
-- Approximate six-degrees-of-freedom (6DoF) motion tracking.
-- 3D racket orientation using vector cross products and orthonormal basis construction.
-- Relative depth estimation with user-specific calibration.
-- Dynamic adjustment of the virtual racket's apparent size based on smoothed, calibrated depth estimates.
-- Exponential smoothing for position, orientation, and depth.
-- Real-time velocity estimation and XY velocity outlier rejection.
-- Short-term motion prediction during tracking interruptions.
-- Automatic tracking recovery and state management.
-- Live diagnostic visualization of tracking performance and motion data.
-- Left- and right-handed motion control with automatic hand switching.
-- Consecutive-frame handedness validation to reduce orientation errors caused by temporary classification errors.
+### Computer Vision & Hand Tracking
+
+- Real-time hand landmark detection using MediaPipe and OpenCV.
+- Smoothed palm position and orientation estimation.
+- Orientation-compensated depth estimation with independent palm dimension calibration.
+- Real-time velocity estimation with outlier rejection.
+- Damped motion prediction during temporary tracking loss.
+- Smooth tracking reacquisition through position blending.
+- Tracking state management (TRACKED, PREDICTED, HELD, LOST).
+- Left- and right-hand support.
+- Real-time tracking visualization and debugging overlays.
+
+### Unity Integration
+
+- Real-time Python-to-Unity communication using UDP and JSON.
+- Multithreaded UDP receiver with thread-safe data exchange.
+- Full six-degrees-of-freedom (6DOF) racket control.
+- Configurable 3D movement boundaries and movement origin.
+- Incoming tracking data validation and rotation safeguards.
+- Connection timeout detection and automatic recovery.
+- Unity capped at 60 FPS, with Python tracking tested at approximately 30 FPS at 720p.
+
 
 ## Technical Architecture
 
