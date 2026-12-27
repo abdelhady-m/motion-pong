@@ -39,7 +39,9 @@ HAND_CONNECTIONS = ( #All caps because its a constant, not a variable. This is a
 )
 
 TRACKING_GRACE_PERIOD = 1.0  #Seconds
-MAX_PREDICTION_TIME = 0.15 #s
+REACQUISITION_BLEND_ALPHA = 0.65 #s. This is an initial tuning value. It prioritizes the newly detected position while retaining some continuity with the previous displayed position.
+MAX_PREDICTION_TIME = 0.25 #s
+PREDICTION_DAMPING = 5.0
 
 MAX_SPEED = 6000.0 #Pixels per second
 
@@ -110,15 +112,29 @@ def calculate_velocity(previous_center, current_center, delta_time):
     return velocity
 
 
-def predict_position(previous_center, previous_velocity, elapsed_time): #Prediction to keep racket moving when not detected
+#Prediction damping helper
+def get_effective_prediction_time(elapsed_time):
+    return (
+        1 - np.exp(-PREDICTION_DAMPING * elapsed_time)
+    ) / PREDICTION_DAMPING
+
+
+def predict_position(
+    previous_center,
+    previous_velocity,
+    elapsed_time
+):
     previous_x, previous_y = previous_center
     vx, vy = previous_velocity
 
-    xf = previous_x + vx * elapsed_time
-    yf = previous_y + vy * elapsed_time
+    effective_time = get_effective_prediction_time(
+        elapsed_time
+    )
 
-    predicted_center = (xf, yf)
-    return predicted_center
+    xf = previous_x + vx * effective_time
+    yf = previous_y + vy * effective_time
+
+    return (xf, yf)
 
 
 def get_image_palm_normal(hand_landmarks, frame_shape, hand_label):
@@ -297,6 +313,8 @@ def main():
             last_timestamp_ms = -1
 
             previous_center = None
+            last_displayed_center = None
+
             previous_time = None
             previous_normal = None
             previous_basis = None #To hold last known pos
@@ -369,13 +387,22 @@ def main():
                 
                 reacquired = hand_detected and not was_detected
 
-                if reacquired: #reacquisition reset block
-                    previous_center = None
+                short_reacquisition = (
+                    reacquired
+                    and previous_time is not None
+                    and last_displayed_center is not None
+                    and current_time - previous_time <= TRACKING_GRACE_PERIOD
+                )
+
+                if reacquired:
+                    if not short_reacquisition:
+                        previous_center = None
+                        previous_normal = None
+                        previous_basis = None
+                        previous_depth = None
+
                     previous_time = None
                     previous_velocity = None
-                    previous_normal = None
-                    previous_basis = None
-                    previous_depth = None
                     previous_depth_velocity = None
 
                 #Hand Detection Condition: Draw Landmarks on the mirrored frame if any are detected. The landmarks are normalized coordinates, so they need to be converted to pixel coordinates before drawing.
@@ -409,6 +436,7 @@ def main():
                                 previous_depth_velocity = None
                                 palm_width_samples.clear()
                                 palm_height_samples.clear()
+                                short_reacquisition = False
 
                         else:
                             hand_label_mismatch_count = 0
@@ -441,10 +469,22 @@ def main():
                             normal = None
                             previous_normal = None
 
-                        if previous_center is None:
+                        if short_reacquisition:
+                            current_center = smooth_position(
+                                last_displayed_center,
+                                raw_center,
+                                alpha=REACQUISITION_BLEND_ALPHA
+                            )
+
+                        elif previous_center is None:
                             current_center = raw_center
+
                         else:
-                            current_center = smooth_position(previous_center, raw_center, alpha=0.5)
+                            current_center = smooth_position(
+                                previous_center,
+                                raw_center,
+                                alpha=0.5
+                            )
 
                         (center_x, center_y) = current_center
 
@@ -516,6 +556,7 @@ def main():
                                 if is_velocity_valid(velocity, canvas.shape):
                                     previous_velocity = velocity
                                 else:
+                                    print("Velocity rejected")
                                     previous_velocity = None
 
                         previous_center = current_center #Sets the previous positions as the new positions
@@ -557,7 +598,9 @@ def main():
 
                             if previous_depth is not None and previous_depth_velocity is not None:
                                 predicted_depth = (
-                                    previous_depth + previous_depth_velocity * prediction_time
+                                    previous_depth
+                                    + previous_depth_velocity
+                                    * get_effective_prediction_time(prediction_time)
                                 )
 
                             tracking = TrackingFrame(
@@ -579,6 +622,7 @@ def main():
                             locked_hand_label = None
                             hand_label_mismatch_count = 0
 
+                last_displayed_center = tracking.position
 
                 sender.send(tracking) #Sending tracking data to Unity via UDP
                 
