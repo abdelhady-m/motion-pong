@@ -41,7 +41,7 @@ public class RacketController : MonoBehaviour
         if (frame.has_depth)
         {
             z = Mathf.Clamp(
-                frame.depth * depthScale,
+                -frame.depth * depthScale,
                 minDepth,
                 maxDepth
             );
@@ -70,7 +70,7 @@ public class RacketController : MonoBehaviour
         return new Vector3(
             direction[0],
             -direction[1], //Inverting Y-coordinate because the +Y-axis in python/OpenCV is the -Y-axis in Unity
-            direction[2]
+            -direction[2]
         );
     }
 }

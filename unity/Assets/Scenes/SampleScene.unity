@@ -639,9 +639,9 @@ MonoBehaviour:
   receiver: {fileID: 1205447188}
   movementWidth: 10
   movementHeight: 5
-  depthScale: 4
-  minDepth: -2
-  maxDepth: 3
+  depthScale: 10
+  minDepth: -5
+  maxDepth: 2
   movementOrigin: {x: 0, y: 0, z: 0}
 --- !u!1 &2030534132
 GameObject:
