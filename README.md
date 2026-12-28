@@ -177,11 +177,11 @@ For depth calibration, hold your hand at a comfortable neutral distance for at l
 ### Phase 2 — Unity Integration
 
 - [x] Unity project setup and repository integration
-- [ ] Tracking data serialization
-- [ ] Python-to-Unity communication
-- [ ] 3D racket translation and rotation in Unity
-- [ ] Configurable playing area and motion sensitivity
-- [ ] Integration and stability testing
+- [x] Tracking data serialization
+- [x] Python-to-Unity communication
+- [x] 3D racket translation and rotation in Unity
+- [x] Configurable playing area and motion sensitivity
+- [x] Integration and stability testing
 
 ### Phase 3 — Gameplay
 
