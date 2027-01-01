@@ -28,6 +28,8 @@ public class RacketController : MonoBehaviour
     private bool hasValidTarget;
     private BoxCollider[] racketColliders;
 
+    public Vector3 LinearVelocity { get; private set; }
+    public Vector3 AngularVelocity { get; private set; }
 
     private void Awake()
     {
@@ -97,10 +99,13 @@ public class RacketController : MonoBehaviour
     {
         if (!hasValidTarget)
         {
-            return;
+            LinearVelocity = Vector3.zero;
+            AngularVelocity = Vector3.zero;
         }
-
-        MoveSafely(targetPosition, targetRotation);
+        else
+        {
+            MoveSafely(targetPosition, targetRotation);
+        }
     }
 
     private Vector3 ConvertDirection(float[] direction)
@@ -220,13 +225,51 @@ public class RacketController : MonoBehaviour
         lastSafeT = t;
     }
 
-    rb.MovePosition(
-        Vector3.Lerp(startPosition, position, lastSafeT)
+    ApplyPose(
+    Vector3.Lerp(startPosition, position, lastSafeT),
+    Quaternion.Slerp(startRotation, rotation, lastSafeT)
+    
     );
-
-    rb.MoveRotation(
-        Quaternion.Slerp(startRotation, rotation, lastSafeT)
-    );
+    
 }
+
+    public Vector3 GetPointVelocity(Vector3 worldPoint)
+    {
+        Vector3 offset = worldPoint - rb.position; //displacement vector from the racket's Rigidbody origin to the contact point on the racket
+
+        //Total velocity (translational + rotational)
+        return LinearVelocity +
+            Vector3.Cross(AngularVelocity, offset); //calculates the additional velocity caused by rotation
+    }
+
+    private void ApplyPose(Vector3 position, Quaternion rotation)
+    {
+        LinearVelocity =
+            (position - rb.position) / Time.fixedDeltaTime; //fixedDeltaTime because the racket movement occurs inside FixedUpdate(), which runs according to Unity's physics timestep rather than its rendering frame rate.
+
+        Quaternion deltaRotation =
+            rotation * Quaternion.Inverse(rb.rotation); //Unity world-space rotation to get from old to new orientation
+
+        deltaRotation.ToAngleAxis(out float angle, out Vector3 axis); //Converting the Quaternion to an angle and axis
+
+        if (angle > 180f)
+        {
+            angle -= 360f; //We only subtract from 360 if its over 180 to get the smaller angle/shorter rotation (to avoid enormous angular velocities)
+        }
+
+        if (Mathf.Abs(angle) < 0.001f)
+        {
+            AngularVelocity = Vector3.zero;
+        }
+        else
+        {
+            AngularVelocity =
+                axis * (angle * Mathf.Deg2Rad / Time.fixedDeltaTime);
+                //Degrees to radians because Unity expresses angular velocity in rad/s. The resulting vector describes both the axis of rotation and the speed of rotation.
+        }
+
+        rb.MovePosition(position);
+        rb.MoveRotation(rotation);
+    }
 
 }

@@ -923,7 +923,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BallController
   spawnPosition: {x: 0, y: 1.5, z: 1.1}
-  launchVelocity: {x: 0, y: 1, z: -3}
+  launchVelocity: {x: 0, y: 0.7, z: -3}
+  maxBallSpeed: 8
 --- !u!1 &1205447187
 GameObject:
   m_ObjectHideFlags: 0
