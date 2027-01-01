@@ -925,6 +925,14 @@ MonoBehaviour:
   spawnPosition: {x: 0, y: 1.5, z: 1.1}
   launchVelocity: {x: 0, y: 0.7, z: -3}
   maxBallSpeed: 8
+  playAreaBounds: {x: 3, y: 4, z: 4}
+  maxBallLifetime: 15
+  floorLayers:
+    serializedVersion: 2
+    m_Bits: 64
+  autoServe: 1
+  serveDelay: 2
+  ballShadow: {fileID: 2064503625}
 --- !u!1 &1205447187
 GameObject:
   m_ObjectHideFlags: 0
